@@ -267,7 +267,7 @@ export function SettingsPage() {
                   onBlur={(e) => save({ maxCostPerDayUsd: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) })}
                 />
               </Field>
-              <Field label="Usage limit per task (USD)" hint="A task stops and asks before going over. Empty: no limit.">
+              <Field label="Usage limit per task (USD)" hint="A task stops and asks when it gets there, even in the middle of a step. Empty: no limit.">
                 <input
                   type="number"
                   min={0}

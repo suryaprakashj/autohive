@@ -6,6 +6,14 @@ import { Logo } from './components';
 /** The main changes of each version, in plain words. The newest first. */
 export const WHATS_NEW: { version: string; items: string[] }[] = [
   {
+    version: '0.10.2',
+    items: [
+      'The usage limits now hold inside a step: a bee is stopped the moment its Claude usage reaches the task’s (or the day’s) limit, instead of only between steps. It keeps its conversation, and Allow more carries on where it stopped.',
+      'A bee that is stopped this way still counts what it used, so the totals stay right.',
+      'New cell warns when a task asks to go through a whole project: that reads thousands of files and can cost $20 or more in one step.'
+    ]
+  },
+  {
     version: '0.10.1',
     items: [
       'Long names with no spaces (like CostRegisterValidationService…) and long paths now wrap inside their box everywhere: the Inbox list, the Hive, task titles, messages, History and dialogs, at every window size and in every theme.',

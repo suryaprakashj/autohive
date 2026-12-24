@@ -6,7 +6,7 @@ A desktop app that runs a team of AI developer **bees** on your projects. It pic
 - **Bees**: Triage → Planner → Coder → Tester → Reviewer → Reporter. Each one is a role, instructions, tools, a model and limits, and you can edit all of it.
 - **Cell**: one task. **Honey**: a finished pull request. **Beekeeper**: you.
 
-Version 0.10.1. Works with Git and TFVC (pure TFS) projects, Azure DevOps cloud and Azure DevOps Server (TFS), including several collections on one server.
+Version 0.10.2. Works with Git and TFVC (pure TFS) projects, Azure DevOps cloud and Azure DevOps Server (TFS), including several collections on one server.
 
 ## Running it
 
@@ -321,7 +321,9 @@ The search box in History finds tasks by work item number, title, file, procedur
 
 These always apply: daily cell limit, bees at once, optional daily usage limit (USD), **usage limit per task** (USD, $3 by default), working hours, try limits, and **Emergency stop**.
 
-When a task reaches its usage limit, it stops before the next bee and waits in the Inbox. **Allow $X more** lets it carry on; change the default in Settings → Auto Mode.
+When a task reaches its usage limit, the bee is stopped right then, even in the middle of its step (since 0.10.2; before, the limit was only checked between steps, so one step could go far past it). The task waits in the Inbox and the bee keeps its conversation: **Allow $X more** lets it carry on where it stopped; change the default in Settings → Auto Mode. The daily usage limit works the same way. AutoHive estimates a running step's usage from the tokens Claude Code reports and corrects the estimate from Claude Code's real totals after each step.
+
+**Why one task can cost a lot:** the usage grows with how much the bees read. A task like "analyse the whole project" makes them read thousands of files, which can be $20 or more in one step; New cell warns when a task asks for that. One module, one screen or one flow costs far less. The amounts are what Claude Code reports: with an API key they are billed; when Claude Code is signed in with a Claude plan, they are what the same work would cost at API prices, and count toward your plan's usage limits.
 
 ## Notifications
 

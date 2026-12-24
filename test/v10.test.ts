@@ -293,3 +293,75 @@ describe('use this version, stop, with the bees (7, 8)', () => {
     await expect(hive.stopTask(id)).rejects.toThrow(/No bee is working/);
   });
 });
+
+describe('the usage limit holds inside a step (0.10.2)', () => {
+  it('the runner stops a bee the moment its estimated usage reaches the limit, and counts that usage', async () => {
+    const dir = tmp('cost-');
+    const fake = path.join(dir, 'claude-costly.js');
+    const msg = (id: string, out: number) => ({ type: 'assistant', message: { id, usage: { input_tokens: 2000, cache_read_input_tokens: 100000, output_tokens: out }, content: [{ type: 'tool_use', id: `t${id}`, name: 'Read', input: { file_path: 'A.cs' } }] } });
+    // The same message twice (Claude Code sends one line per part): counted once.
+    const lines = [msg('a', 1000), msg('a', 1000), msg('b', 20000), msg('c', 20000), { type: 'result', is_error: false, result: 'done', total_cost_usd: 9 }];
+    fs.writeFileSync(fake, `#!/usr/bin/env node\nprocess.stdin.resume();process.stdin.on('end',()=>{const l=${JSON.stringify(lines.map((x) => JSON.stringify(x)))};let i=0;const t=setInterval(()=>{if(i<l.length)console.log(l[i++]);else clearInterval(t);},60);});\n`);
+    fs.chmodSync(fake, 0o755);
+    const { ClaudeRunner, estimateUsd, BASE_PRICES } = await import('../src/main/runner');
+    const r = await new ClaudeRunner().run({
+      claude: fake, cwd: dir, prompt: 'x', model: 'opus', allowedTools: ['Read'], addDirs: [], timeoutMs: 30_000, logFile: path.join(dir, 'log.jsonl'), signal: new AbortController().signal, onActivity: () => undefined,
+      maxCostUsd: 1, price: BASE_PRICES.opus
+    });
+    expect(r.overBudget).toBe(true);
+    expect(r.interrupted).toBeUndefined();
+    // Message a ($0.25) and b ($1.75): stopped after b, before c and long before the $9 total.
+    const ab = estimateUsd([msg('a', 1000).message.usage, msg('b', 20000).message.usage], BASE_PRICES.opus);
+    expect(r.costUsd).toBeCloseTo(ab, 5);
+    expect(r.costUsd).toBeLessThan(3);
+  });
+
+  it('a step that reaches the limit stops there; Allow more carries on in the same step and conversation', async () => {
+    await setup({}, 'lead', 'full');
+    store.setConfig({ ...store.getConfig(), maxCostPerTaskUsd: 3 });
+    const seen: (number | undefined)[] = [];
+    const real = runner.run.bind(runner);
+    let first = true;
+    runner.run = async (o) => {
+      seen.push(o.maxCostUsd);
+      if (first && /step Plan/.test(o.prompt)) {
+        first = false;
+        return { text: '', isError: true, costUsd: 3.1, timedOut: false, stopped: false, overBudget: true };
+      }
+      return real(o);
+    };
+    const id = await hive.newCell('crew', 'Analyse the whole project', 'x', null, { beeIds: ['planner', 'coder'] });
+    await settle();
+    let c = store.cell(id)!;
+    expect(seen[0]).toBeCloseTo(3, 5);
+    expect(c.status).toBe('escalated');
+    expect(c.stop).toEqual({ why: 'Usage limit reached ($3.10 of $3.00)', action: 'allowMore' });
+    expect(c.note).toMatch(/stopped in the middle of its step/);
+    expect(c.interrupted).toBe('closed');
+    expect(c.stageIndex).toBe(0);
+    expect(c.costUsd).toBeCloseTo(3.1, 5);
+    const stopped = store.runs(id).find((r) => r.beeId === 'lead-plan')!;
+    expect(stopped.outcome).toBe('stopped');
+    expect(fs.existsSync(stopped.outputFile!)).toBe(false);
+    hive.queen.allowMoreCost(id);
+    await settle();
+    c = store.cell(id)!;
+    expect(seen[1]).toBeCloseTo(3, 5); // $6.10 allowed, $3.10 used
+    expect(runner.calls.at(-2)!.session?.resume).toBe(true);
+    // It went on to the Code step (which stops for another reason here: the pretend Coder changes nothing).
+    expect(seen).toHaveLength(3);
+    expect(c.stop?.why ?? '').not.toMatch(/Usage limit/);
+  });
+
+  it('the daily limit also stops a running step', async () => {
+    await setup({}, 'lead', 'full');
+    store.setConfig({ ...store.getConfig(), maxCostPerTaskUsd: null, maxCostPerDayUsd: 5 });
+    runner.run = async (o) => {
+      expect(o.maxCostUsd).toBeCloseTo(5, 5);
+      return { text: '', isError: true, costUsd: 5.02, timedOut: false, stopped: false, overBudget: true };
+    };
+    const id = await hive.newCell('crew', 'Plan it', 'x', null, { beeIds: ['planner'] });
+    await settle();
+    expect(store.cell(id)!.stop?.why).toMatch(/^Daily usage limit reached/);
+  });
+});

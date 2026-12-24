@@ -19,6 +19,13 @@ export interface BeeRunOptions {
    * on (resume), so the bee remembers what it read and what was said. Without it, every run is fresh.
    */
   session?: { id: string; resume: boolean };
+  /**
+   * Stop the run when its estimated Claude usage reaches this many dollars (what is left of the
+   * task's or the day's limit). Without it, one step could run far past the limit.
+   */
+  maxCostUsd?: number;
+  /** Dollars per million tokens, for the estimate: input and output. Cache writes count 1.25x input, cache reads 0.1x. */
+  price?: { input: number; output: number };
 }
 
 export interface BeeRunResult {
@@ -37,6 +44,32 @@ export interface BeeRunResult {
   readOnly?: string[];
   /** The run broke while the PC slept (network gone, process stopped): not the bee's fault. */
   interrupted?: boolean;
+  /** Stopped by AutoHive because its estimated usage reached maxCostUsd. */
+  overBudget?: boolean;
+  /** AutoHive's own estimate from the tokens Claude Code reported. */
+  estimatedUsd?: number;
+}
+
+/** Starting prices per million tokens (input, output) by model family; AutoHive corrects them from real totals. */
+export const BASE_PRICES: Record<'opus' | 'sonnet' | 'haiku', { input: number; output: number }> = {
+  opus: { input: 15, output: 75 },
+  sonnet: { input: 3, output: 15 },
+  haiku: { input: 1, output: 5 }
+};
+export const modelFamily = (model: string): 'opus' | 'sonnet' | 'haiku' => (/haiku/i.test(model) ? 'haiku' : /sonnet/i.test(model) ? 'sonnet' : 'opus');
+
+interface Usage {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
+}
+/** The dollars a set of messages' tokens come to at a price. */
+export function estimateUsd(usages: Iterable<Usage>, price: { input: number; output: number }): number {
+  let usd = 0;
+  for (const u of usages)
+    usd += ((u.input_tokens ?? 0) + 1.25 * (u.cache_creation_input_tokens ?? 0) + 0.1 * (u.cache_read_input_tokens ?? 0)) * (price.input / 1e6) + (u.output_tokens ?? 0) * (price.output / 1e6);
+  return usd;
 }
 
 /**
@@ -124,6 +157,11 @@ export class ClaudeRunner implements BeeRunner {
       let refused: { tool: string; detail: string } | undefined;
       const readOnly = new Set<string>();
       let readOnlyHits = 0;
+      // Tokens per message (Claude Code repeats a message for each of its parts: the last one counts).
+      const usage = new Map<string, Usage>();
+      const price = o.price ?? BASE_PRICES[modelFamily(o.model)];
+      let estimated = 0;
+      let overBudget = false;
       const started = Date.now();
       const sleepAtStart = sleptMs();
       const sleepCountAtStart = sleepState.count;
@@ -152,6 +190,16 @@ export class ClaudeRunner implements BeeRunner {
           return;
         }
         if (m.type === 'assistant') {
+          const msg = m.message as { id?: string; usage?: Usage } | undefined;
+          if (msg?.usage) {
+            usage.set(msg.id ?? `m${usage.size}`, msg.usage);
+            estimated = estimateUsd(usage.values(), price);
+            if (o.maxCostUsd !== undefined && estimated >= o.maxCostUsd && !overBudget) {
+              // The limit is reached in the middle of the step: stop now, not after it.
+              overBudget = true;
+              killTree(child);
+            }
+          }
           const content = ((m.message as { content?: unknown[] })?.content ?? []) as { type: string; text?: string; name?: string; input?: Record<string, unknown> }[];
           for (const c of content) {
             if (c.type === 'tool_use' && c.name) {
@@ -208,10 +256,12 @@ export class ClaudeRunner implements BeeRunner {
           finalText = err ?? (stderr.trim() || lastAssistantText || `Claude Code exited with code ${code}.`);
         }
         const text = finalText || lastAssistantText;
+        // A run that was stopped never gets Claude Code's total: count the estimate, so the usage is not lost.
+        if (!costUsd && estimated) costUsd = estimated;
         const sessionMissing = !!o.session?.resume && isError && isMissingSession(text + ' ' + stderr);
         // Broke while the PC slept (or right after): AutoHive's fault of timing, not the bee's.
-        const interrupted = !stopped && !refused && (isError || timedOut) && (sleepState.count !== sleepCountAtStart || !!sleepState.since);
-        resolve({ text, isError, costUsd, timedOut, stopped, tools, sessionMissing, refused, readOnly: readOnly.size ? [...readOnly] : undefined, interrupted: interrupted || undefined });
+        const interrupted = !stopped && !refused && !overBudget && (isError || timedOut) && (sleepState.count !== sleepCountAtStart || !!sleepState.since);
+        resolve({ text, isError, costUsd, timedOut, stopped, tools, sessionMissing, refused, readOnly: readOnly.size ? [...readOnly] : undefined, interrupted: interrupted || undefined, overBudget: overBudget || undefined, estimatedUsd: estimated || undefined });
       };
       child.on('error', (e) => finish(-1, `Could not start Claude Code (${o.claude}): ${e.message}`));
       child.on('close', (code) => finish(code));

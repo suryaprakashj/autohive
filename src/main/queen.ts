@@ -7,6 +7,7 @@ import { buildPrompt, followUpPrompt, parseAccess, parseResult, ParsedResult, to
 import { findProjectFolders, otherProjects, readsInOthers } from './others';
 import type { Store } from './db';
 import type { BeeRunner } from './runner';
+import { BASE_PRICES, modelFamily } from './runner';
 import type { WorkItem } from './azure';
 import { settle, touchedFiles, touchedFromLogs } from './ownership';
 import { beeHookSettings, tfAdd } from './tfvc';
@@ -582,6 +583,7 @@ export class Queen {
       const res = await this.runBee(cell, bee, project, bees, signal);
       cell = this.store.cell(id)!;
       if (res.stopped) return this.afterStop(id);
+      if (res.overBudget) return this.stoppedAtLimit(cell, bee);
       if (res.interrupted) return this.interrupt(cell, 'slept');
       if (res.readOnly?.length) {
         const ro = res.readOnly.map((f) => path.relative(project.repoPath, path.resolve(project.repoPath, f)));
@@ -775,7 +777,7 @@ export class Queen {
     bees: Bee[],
     signal: AbortSignal,
     chatTurn = false
-  ): Promise<ParsedResult & { stopped: boolean; interrupted?: boolean; refused?: { tool: string; detail: string }; readOnly?: string[] }> {
+  ): Promise<ParsedResult & { stopped: boolean; interrupted?: boolean; refused?: { tool: string; detail: string }; readOnly?: string[]; overBudget?: boolean }> {
     const dir = this.cellDir(cell);
     const logs = path.join(this.d.dataDir(), 'logs');
     fs.mkdirSync(logs, { recursive: true });
@@ -883,6 +885,11 @@ export class Queen {
     }
     this.store.saveRun(run);
     let lastSave = 0;
+    // What is left of the task's and the day's usage limits: the bee is stopped there, even mid-step.
+    const room = this.usageRoom(cell);
+    const family = modelFamily(bee.model);
+    const factor = this.store.getKv<Record<string, number>>('costFactor', {})[family] ?? 1;
+    const price = { input: BASE_PRICES[family].input * factor, output: BASE_PRICES[family].output * factor };
     const runOnce = (resume: boolean, sessionId: string) =>
       this.d.runner.run({
         claude: this.d.claudePath() || 'claude',
@@ -897,6 +904,8 @@ export class Queen {
         // Other projects stay read only; a server workspace checks files out before an edit.
         settings: beeHookSettings({ tfPath: serverWs ? tfPath : null, writeRoots: others.length && !this.readsOnly(bee) ? [folder, dir] : undefined }),
         session: { id: sessionId, resume },
+        maxCostUsd: room === null ? undefined : room,
+        price,
         onActivity: (text) => {
           const c = this.store.cell(cell.id);
           if (!c || c.status !== 'running') return;
@@ -926,6 +935,13 @@ export class Queen {
       const again = await runOnce(false, sessionId);
       r = { ...again, costUsd: again.costUsd + r.costUsd };
     }
+    // The estimate learns from Claude Code's real totals, so the limit holds closely next time.
+    if (!r.overBudget && !r.stopped && r.estimatedUsd && r.estimatedUsd > 0.01 && r.costUsd > 0.01) {
+      const all = this.store.getKv<Record<string, number>>('costFactor', {});
+      const next = (all[family] ?? 1) * (0.5 + 0.5 * (r.costUsd / r.estimatedUsd));
+      this.store.setKv('costFactor', { ...all, [family]: Math.min(3, Math.max(0.05, next)) });
+    }
+    const halted = r.stopped || !!r.overBudget;
     {
       const c = this.store.cell(cell.id);
       if (c && !r.stopped) {
@@ -964,7 +980,7 @@ export class Queen {
       ? { outcome: 'failed', summary: `ran out of time (${bee.timeoutMin} minutes)`, body: r.text }
       : parseResult(r.text, r.isError, bee.outcomes);
     let chatOnly = false;
-    if (!r.stopped) {
+    if (!halted) {
       const answer = parsed.body || r.text || '(The bee gave no written answer.)';
       fs.writeFileSync(run.outputFile, answer);
       // A chat reply replaces the step's answer only when it gives the updated version (a new root cause, fix or plan).
@@ -972,7 +988,7 @@ export class Queen {
       if (!chatOnly) fs.writeFileSync(stageFile, answer);
     }
 
-    if (!direct && !r.stopped && bee.tools.includes('edit') && parsed.outcome !== 'failed') {
+    if (!direct && !halted && bee.tools.includes('edit') && parsed.outcome !== 'failed') {
       await this.d.git.commitAll(cell.worktree, `AutoHive ${bee.name}: ${cell.workItemId ? '#' + cell.workItemId + ' ' : ''}${cell.title}`.slice(0, 200)).catch((e) => {
         this.event(cell, `could not commit the ${beeLabel(bee)}'s changes: ${(e as Error).message}`);
       });
@@ -983,18 +999,18 @@ export class Queen {
     c.activity = undefined;
     this.save(c);
     // Files the bee says it created by mistake: removed, but only ones the bees created in this task.
-    if (direct && c.baseRef && parsed.remove?.length && !r.stopped) await this.removeStray(c, project, parsed.remove, bee).catch((e) => this.event(c, `could not remove files: ${(e as Error).message}`));
+    if (direct && c.baseRef && parsed.remove?.length && !halted) await this.removeStray(c, project, parsed.remove, bee).catch((e) => this.event(c, `could not remove files: ${(e as Error).message}`));
     this.store.saveRun({
       ...run,
       endedAt: nowIso(),
-      outcome: r.stopped ? 'stopped' : r.interrupted ? 'stopped' : r.timedOut ? 'timeout' : parsed.outcome,
-      summary: r.interrupted ? 'Interrupted (the PC slept)' : parsed.summary,
+      outcome: halted ? 'stopped' : r.interrupted ? 'stopped' : r.timedOut ? 'timeout' : parsed.outcome,
+      summary: r.overBudget ? `Stopped at the usage limit (about $${r.costUsd.toFixed(2)})` : r.interrupted ? 'Interrupted (the PC slept)' : parsed.summary,
       costUsd: r.costUsd,
       chat: chatOnly || undefined,
-      updated: (chatTurn && !chatOnly && !r.stopped) || undefined,
+      updated: (chatTurn && !chatOnly && !halted) || undefined,
       interrupted: r.interrupted
     });
-    return { ...parsed, stopped: r.stopped, interrupted: r.interrupted, refused: r.refused, readOnly: r.readOnly };
+    return { ...parsed, stopped: r.stopped, interrupted: r.interrupted, refused: r.refused, readOnly: r.readOnly, overBudget: r.overBudget };
   }
 
   /** Remove files a bee created in the project by mistake. Never a file that was there before the task. */
@@ -1038,6 +1054,11 @@ export class Queen {
     const bees = this.pipelineFor(cell);
     const res = await this.runBee(cell, bee, project, bees, signal, true);
     if (res.stopped) return this.afterStop(cell.id);
+    if (res.overBudget) {
+      const c0 = this.store.cell(cell.id)!;
+      restore(c0);
+      return this.stoppedAtLimit(c0, bee);
+    }
     const c = this.store.cell(cell.id)!;
     const asks = res.outcome === 'failed' ? [] : parseAccess(res.body);
     if (asks.length) {
@@ -1360,6 +1381,36 @@ export class Queen {
     this.decide(c, 'answer', text);
     c.retries = 0;
     this.requeue(c, 'you answered; the bee continues');
+  }
+
+  /** Dollars left before the task's or the day's usage limit (null: no limit). */
+  usageRoom(cell: Cell): number | null {
+    const cfg = this.store.getConfig();
+    const rooms: number[] = [];
+    const limit = cfg.maxCostPerTaskUsd;
+    const cap = cell.costCap ?? limit;
+    if (limit && cap) rooms.push(cap - cell.costUsd);
+    if (cfg.maxCostPerDayUsd !== null && cfg.maxCostPerDayUsd !== undefined) rooms.push(cfg.maxCostPerDayUsd - this.costToday());
+    return rooms.length ? Math.max(0.05, Math.min(...rooms)) : null;
+  }
+
+  /** A bee was stopped in the middle of its step because the usage limit was reached. */
+  private stoppedAtLimit(cell: Cell, bee: Bee): void {
+    const cfg = this.store.getConfig();
+    const day = cfg.maxCostPerDayUsd !== null && cfg.maxCostPerDayUsd !== undefined && this.costToday() >= cfg.maxCostPerDayUsd - 0.01;
+    cell.interrupted = 'closed';
+    if (day)
+      return this.escalate(
+        cell,
+        `The ${beeLabel(bee)} was stopped in the middle of its step: today's Claude usage reached your daily limit of $${cfg.maxCostPerDayUsd!.toFixed(2)}. It keeps its conversation. Raise the daily limit in Settings and click Retry, or carry on tomorrow.`,
+        { why: `Daily usage limit reached ($${this.costToday().toFixed(2)} of $${cfg.maxCostPerDayUsd!.toFixed(2)})`, action: 'retry' }
+      );
+    const cap = cell.costCap ?? cfg.maxCostPerTaskUsd ?? 0;
+    return this.escalate(
+      cell,
+      `The ${beeLabel(bee)} was stopped in the middle of its step: this task reached your usage limit of $${cap.toFixed(2)} (it has used about $${cell.costUsd.toFixed(2)}). It keeps its conversation and carries on where it stopped if you allow more. A task that asks to analyse a whole project reads thousands of files: narrowing it to one module costs far less.`,
+      { why: `Usage limit reached ($${cell.costUsd.toFixed(2)} of $${cap.toFixed(2)})`, action: 'allowMore' }
+    );
   }
 
   /** The task reached its usage limit: allow one more limit's worth, then carry on. */

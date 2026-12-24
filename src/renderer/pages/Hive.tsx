@@ -259,6 +259,11 @@ function Buzz() {
   );
 }
 
+/** A task that asks for a whole project or codebase to be analysed, documented or summarised. */
+export const wholeProject = (t: string) =>
+  /\b(entire|whole|complete|full|all of the|comprehensive)\b[^.\n]{0,60}\b(project|projects|solution|codebase|code base|repo|repository|application|system|modules)\b/i.test(t) ||
+  /\b(analy[sz]e|analysis|document|summar[iy]\w*|onboarding)\b[^.\n]{0,40}\b(every|all)\b[^.\n]{0,30}\b(files?|projects?|modules?)\b/i.test(t);
+
 function NewCell({ onClose }: { onClose: () => void }) {
   const { state, act } = useHive();
   const [project, setProject] = useState(state.projects[0]?.id ?? '');
@@ -359,6 +364,11 @@ function NewCell({ onClose }: { onClose: () => void }) {
           <textarea rows={6} value={desc} onChange={(e) => setDesc(e.target.value)} />
         </Field>
       </AttachArea>
+      {wholeProject(`${title}\n${desc}`) && (
+        <div className="notice small" role="note">
+          <b>This asks the bees to go through a whole project.</b> They read thousands of files for that, which can use $20 or more of Claude usage in one step. One module, one screen or one flow costs far less. Your usage limit of {state.config.maxCostPerTaskUsd ? `$${state.config.maxCostPerTaskUsd.toFixed(2)} per task` : 'per task (none set: set one in Settings)'} stops it if it gets there.
+        </div>
+      )}
       <Field label="Who does this task?">
         <BeeChooser c={choice} projectId={project} />
       </Field>
