@@ -10,7 +10,7 @@ Version 0.10.3. Works with Git and TFVC (pure TFS) projects, Azure DevOps cloud 
 
 ## Running it
 
-**Easiest:** copy `AutoHive-0.3.0-portable.exe` anywhere you can write to and double-click it. It needs no installer and no admin rights.
+**Easiest:** copy `AutoHive-0.10.3-portable.exe` anywhere you can write to and double-click it. It needs no installer and no admin rights.
 
 The first start walks you through four steps:
 1. **Data folder**: where the database, logs, the bees' work folders and backups live. Use a local folder such as `D:\AutoHive-Data`, not a network drive or a OneDrive folder.
