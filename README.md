@@ -6,11 +6,7 @@ A desktop app that runs a team of AI developer **bees** on your projects. It pic
 - **Bees**: Triage → Planner → Coder → Tester → Reviewer → Reporter. Each one is a role, instructions, tools, a model and limits, and you can edit all of it.
 - **Cell**: one task. **Honey**: a finished pull request. **Beekeeper**: you.
 
-Version 0.10.0. Works with Git and TFVC (pure TFS) projects, Azure DevOps cloud and Azure DevOps Server (TFS), including several collections on one server.
-
-## Download
-
-The Windows app (portable exe, no install) is on the [Releases page](https://github.com/suryaprakashj/autohive/releases/latest). Screenshots of every screen at five window widths, in the Honey and Sky themes, light and dark, are in [screens/](screens/).
+Version 0.10.1. Works with Git and TFVC (pure TFS) projects, Azure DevOps cloud and Azure DevOps Server (TFS), including several collections on one server.
 
 ## Running it
 

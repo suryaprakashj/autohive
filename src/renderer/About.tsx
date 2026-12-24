@@ -6,6 +6,13 @@ import { Logo } from './components';
 /** The main changes of each version, in plain words. The newest first. */
 export const WHATS_NEW: { version: string; items: string[] }[] = [
   {
+    version: '0.10.1',
+    items: [
+      'Long names with no spaces (like CostRegisterValidationService…) and long paths now wrap inside their box everywhere: the Inbox list, the Hive, task titles, messages, History and dialogs, at every window size and in every theme.',
+      'The decision bar is more compact, so more of the conversation shows.'
+    ]
+  },
+  {
     version: '0.10.0',
     items: [
       'One view for a task on the Hive, the Inbox and History: the steps at the top, one conversation like a Claude chat, and your decision pinned at the bottom saying exactly what you approve. A waiting task opens with its decision right there.',

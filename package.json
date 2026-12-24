@@ -1,7 +1,7 @@
 {
   "name": "autohive",
   "productName": "AutoHive",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "A desktop hive of AI developer bees that plan, code, test and review your work items.",
   "main": "dist/main/index.js",
   "private": true,

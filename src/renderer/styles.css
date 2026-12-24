@@ -737,3 +737,19 @@ table.list tr.ticked td { background: var(--accent-soft); }
   .tv-bar { position: static; box-shadow: none; }
   .tv-head { position: static; }
 }
+
+/* Long names with no spaces (CostRegisterValidationService…, paths) wrap inside their box everywhere,
+   instead of running out of cards, lists, bubbles and panels. Buttons and chips keep their words. */
+body { overflow-wrap: anywhere; }
+button, .btn, .chip, kbd, th, .step-pill, .tmenu-list button { overflow-wrap: normal; }
+.iitem, .iitem *, .cellhex *, .tmenu-list button .grow, .bubble, .bubble *, .bar-title, .msg-head .msg-who { overflow-wrap: anywhere; }
+.iitem > .col, .tv, .conv, .msg, .bubble, .hg-panel, .idetail, .ilist, .tv-info > * { min-width: 0; }
+.bubble.you { max-width: min(82%, 100%); }
+
+/* The decision bar stays compact: one row of buttons where it fits, a slimmer box. */
+.tv-bar .bar-btns .btn { padding: 7px 13px; font-size: 13.5px; }
+.tv-bar .bar-btns .btn.small { padding: 7px 13px; font-size: 13.5px; }
+.tv-bar textarea { min-height: 44px; }
+.bar-notice { padding: 6px 10px; }
+.bar-notice .small { font-size: 12.5px; }
+@media (max-width: 1500px) { .bar-hint { display: none; } }
