@@ -1,13 +1,14 @@
 {
   "name": "autohive",
   "productName": "AutoHive",
-  "version": "0.10.2",
+  "version": "0.10.3",
+  "license": "SEE LICENSE IN LICENSE",
   "description": "A desktop hive of AI developer bees that plan, code, test and review your work items.",
   "main": "dist/main/index.js",
   "private": true,
   "scripts": {
-    "build:main": "esbuild src/main/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/main/index.js --external:electron --external:sql.js --sourcemap",
-    "build:preload": "esbuild src/preload/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/preload/index.js --external:electron",
+    "build:main": "esbuild src/main/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/main/index.js --external:electron --external:sql.js --minify --legal-comments=none",
+    "build:preload": "esbuild src/preload/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/preload/index.js --external:electron --minify --legal-comments=none",
     "build:web": "vite build",
     "build": "npm run build:main && npm run build:preload && npm run build:web",
     "start": "npm run build && electron .",
@@ -51,9 +52,16 @@
     },
     "files": [
       "dist/**/*",
+      "!**/*.map",
       "package.json"
     ],
     "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeCliInspectArguments": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "onlyLoadAppFromAsar": true
+    },
     "win": {
       "icon": "build/icon.png",
       "target": [
@@ -70,6 +78,6 @@
       "allowToChangeInstallationDirectory": true,
       "artifactName": "AutoHive-${version}-setup.exe"
     },
-    "copyright": "\u00a9 2026 AutoHive"
+    "copyright": "\u00a9 2026 Surya Prakash J. All rights reserved."
   }
 }

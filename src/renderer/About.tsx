@@ -6,6 +6,14 @@ import { Logo } from './components';
 /** The main changes of each version, in plain words. The newest first. */
 export const WHATS_NEW: { version: string; items: string[] }[] = [
   {
+    version: '0.10.3',
+    items: [
+      'The app no longer carries its original source code inside the .exe (a source map was included by mistake), and its code is minified.',
+      'The .exe cannot be started as a plain Node.js program or with debugging switches, and only loads its own packed code.',
+      'A license: all rights reserved.'
+    ]
+  },
+  {
     version: '0.10.2',
     items: [
       'The usage limits now hold inside a step: a bee is stopped the moment its Claude usage reaches the task’s (or the day’s) limit, instead of only between steps. It keeps its conversation, and Allow more carries on where it stopped.',
@@ -194,7 +202,7 @@ export function About() {
         </div>
       </div>
 
-      <p className="small muted about-credit">Developed by Surya Prakash J</p>
+      <p className="small muted about-credit">Developed by Surya Prakash J · © 2026 Surya Prakash J. All rights reserved.</p>
     </section>
   );
 }

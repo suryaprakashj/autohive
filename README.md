@@ -6,7 +6,7 @@ A desktop app that runs a team of AI developer **bees** on your projects. It pic
 - **Bees**: Triage → Planner → Coder → Tester → Reviewer → Reporter. Each one is a role, instructions, tools, a model and limits, and you can edit all of it.
 - **Cell**: one task. **Honey**: a finished pull request. **Beekeeper**: you.
 
-Version 0.10.2. Works with Git and TFVC (pure TFS) projects, Azure DevOps cloud and Azure DevOps Server (TFS), including several collections on one server.
+Version 0.10.3. Works with Git and TFVC (pure TFS) projects, Azure DevOps cloud and Azure DevOps Server (TFS), including several collections on one server.
 
 ## Running it
 
@@ -429,3 +429,7 @@ Each bee ends its answer with one line, which the Queen reads:
 - **Open in Visual Studio** opens the file in the Visual Studio that is open; jumping to the line uses Visual Studio's own Edit.GoTo command, which some versions ignore when Visual Studio is busy.
 - No CI Fixer bee yet. Pipelines results aren't read (Phase 2).
 - The Queen picks up new work items by checking Azure Boards every few minutes. There are no webhooks.
+
+## License
+
+© 2026 Surya Prakash J. All rights reserved. See [LICENSE](LICENSE): you may view the code and run the app for your own use, but not copy, publish, sell or build on it without written permission.
