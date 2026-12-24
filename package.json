@@ -1,0 +1,75 @@
+{
+  "name": "autohive",
+  "productName": "AutoHive",
+  "version": "0.10.0",
+  "description": "A desktop hive of AI developer bees that plan, code, test and review your work items.",
+  "main": "dist/main/index.js",
+  "private": true,
+  "scripts": {
+    "build:main": "esbuild src/main/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/main/index.js --external:electron --external:sql.js --sourcemap",
+    "build:preload": "esbuild src/preload/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/preload/index.js --external:electron",
+    "build:web": "vite build",
+    "build": "npm run build:main && npm run build:preload && npm run build:web",
+    "start": "npm run build && electron .",
+    "dev": "npm run build:main && npm run build:preload && concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env AUTOHIVE_DEV_URL=http://localhost:5173 electron .\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "dist": "npm run build && electron-builder --win portable nsis",
+    "dist:zip": "npm run build && electron-builder --win zip"
+  },
+  "dependencies": {
+    "marked": "^15.0.12",
+    "sql.js": "1.13.0"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/space-grotesk": "^5.3.1",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@types/sql.js": "^1.4.9",
+    "@vitejs/plugin-react": "^5.0.0",
+    "concurrently": "^9.1.0",
+    "cross-env": "^7.0.3",
+    "diff": "^8.0.4",
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.0",
+    "esbuild": "^0.25.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "~5.9.0",
+    "vite": "^7.0.0",
+    "vitest": "^3.2.0",
+    "wait-on": "^8.0.0"
+  },
+  "build": {
+    "appId": "com.autohive.desktop",
+    "productName": "AutoHive",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "portable",
+        "nsis"
+      ]
+    },
+    "portable": {
+      "artifactName": "AutoHive-${version}-portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "AutoHive-${version}-setup.exe"
+    },
+    "copyright": "\u00a9 2026 AutoHive"
+  }
+}
